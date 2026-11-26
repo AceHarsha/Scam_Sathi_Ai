@@ -4,30 +4,27 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ShieldCheck,
   Zap,
   ArrowRight,
   Lock,
   EyeOff,
   FileCheck2,
   PhoneCall,
-  CheckCircle,
-  ExternalLink,
 } from "lucide-react";
 import { useLanguage } from "@/components/LanguageContext";
 import SampleScenarios from "@/components/SampleScenarios";
-import { OFFICIAL_RESOURCES } from "@/lib/safety-engine";
 
 export default function HomePage() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const hi = language === "hi";
 
   const handleSelectScenario = (text: string, context: string) => {
     // Store in sessionStorage and navigate to /analyze
-    if (typeof window !== "undefined") {
+    try {
       sessionStorage.setItem("scamsathi_seed_text", text);
       sessionStorage.setItem("scamsathi_seed_context", context);
-    }
+    } catch { /* Samples are also available on the analysis page. */ }
     router.push("/analyze");
   };
 
@@ -62,7 +59,7 @@ export default function HomePage() {
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
           <Link
             href="/analyze"
-            className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-8 py-4 rounded-2xl bg-gradient-to-r from-accent-blue to-accent-cyan text-white font-bold text-base shadow-glow hover:opacity-95 hover:scale-[1.02] transition-all group"
+            className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-8 py-4 rounded-2xl bg-gradient-to-r from-blue-700 to-cyan-800 text-white font-bold text-base shadow-glow hover:opacity-95 hover:scale-[1.02] transition-all group"
           >
             <span>{t.hero.analyzeButton}</span>
             <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
@@ -79,7 +76,7 @@ export default function HomePage() {
         {/* Quick Helpline Pill */}
         <div className="mt-6 inline-flex items-center space-x-2 text-xs text-red-300 bg-concern-high/10 border border-concern-high/20 px-4 py-2 rounded-xl">
           <PhoneCall className="w-3.5 h-3.5 text-red-400" />
-          <span>Lost money to fraud? Call National Helpline <strong>1930</strong> immediately.</span>
+          <span>{hi ? "पैसे खो गए हैं? तुरंत राष्ट्रीय हेल्पलाइन 1930 पर कॉल करें।" : <>Lost money to fraud? Call National Helpline <strong>1930</strong> immediately.</>}</span>
         </div>
       </section>
 
@@ -89,9 +86,9 @@ export default function HomePage() {
           <div className="w-12 h-12 rounded-2xl bg-surface-elevated flex items-center justify-center text-accent-cyan mb-4 group-hover:scale-110 transition-transform shadow-glow-cyan">
             <Lock className="w-6 h-6" />
           </div>
-          <h3 className="font-bold text-white text-base mb-1">
+          <h2 className="font-bold text-white text-base mb-1">
             {t.hero.guarantees.privacy}
-          </h3>
+          </h2>
           <p className="text-xs text-slate-400 leading-relaxed">
             {t.hero.guarantees.privacySub}
           </p>
@@ -101,9 +98,9 @@ export default function HomePage() {
           <div className="w-12 h-12 rounded-2xl bg-surface-elevated flex items-center justify-center text-accent-blue mb-4 group-hover:scale-110 transition-transform shadow-glow">
             <Zap className="w-6 h-6" />
           </div>
-          <h3 className="font-bold text-white text-base mb-1">
+          <h2 className="font-bold text-white text-base mb-1">
             {t.hero.guarantees.multimodal}
-          </h3>
+          </h2>
           <p className="text-xs text-slate-400 leading-relaxed">
             {t.hero.guarantees.multimodalSub}
           </p>
@@ -113,9 +110,9 @@ export default function HomePage() {
           <div className="w-12 h-12 rounded-2xl bg-surface-elevated flex items-center justify-center text-emerald-400 mb-4 group-hover:scale-110 transition-transform">
             <EyeOff className="w-6 h-6" />
           </div>
-          <h3 className="font-bold text-white text-base mb-1">
+          <h2 className="font-bold text-white text-base mb-1">
             {t.hero.guarantees.zeroTracking}
-          </h3>
+          </h2>
           <p className="text-xs text-slate-400 leading-relaxed">
             {t.hero.guarantees.zeroTrackingSub}
           </p>
@@ -125,9 +122,9 @@ export default function HomePage() {
           <div className="w-12 h-12 rounded-2xl bg-surface-elevated flex items-center justify-center text-indigo-400 mb-4 group-hover:scale-110 transition-transform">
             <FileCheck2 className="w-6 h-6" />
           </div>
-          <h3 className="font-bold text-white text-base mb-1">
+          <h2 className="font-bold text-white text-base mb-1">
             {t.hero.guarantees.officialDraft}
-          </h3>
+          </h2>
           <p className="text-xs text-slate-400 leading-relaxed">
             {t.hero.guarantees.officialDraftSub}
           </p>
@@ -143,10 +140,10 @@ export default function HomePage() {
       <section className="glass-panel-elevated p-8 sm:p-12 rounded-3xl border border-accent-blue/20">
         <div className="text-center max-w-xl mx-auto mb-10">
           <h2 className="text-2xl sm:text-3xl font-black text-white">
-            How ScamSathi Protects You
+            {hi ? "स्कैमसाथी का इस्तेमाल कैसे करें" : "How ScamSathi Protects You"}
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 mt-2">
-            A real-time safety layer between fraudulent messages and your hard-earned savings.
+            {hi ? "संदेश में लिखी बातों को जाँचें और आगे का कदम चुनें।" : "A real-time safety layer between fraudulent messages and your hard-earned savings."}
           </p>
         </div>
 
@@ -155,9 +152,9 @@ export default function HomePage() {
             <div className="w-9 h-9 rounded-xl bg-accent-blue/20 text-accent-cyan font-bold flex items-center justify-center text-sm border border-accent-cyan/30">
               1
             </div>
-            <h3 className="font-bold text-white text-base">Provide Evidence</h3>
+            <h3 className="font-bold text-white text-base">{hi ? "सबूत दें" : "Provide Evidence"}</h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Paste the suspicious message text or upload a screenshot from WhatsApp, SMS, or email. Select English or Hindi.
+              {hi ? "संदेश पेस्ट करें या स्क्रीनशॉट अपलोड करें। हिंदी या अंग्रेज़ी चुनें।" : "Paste the suspicious message text or upload a screenshot from WhatsApp, SMS, or email. Select English or Hindi."}
             </p>
           </div>
 
@@ -165,9 +162,9 @@ export default function HomePage() {
             <div className="w-9 h-9 rounded-xl bg-accent-blue/20 text-accent-cyan font-bold flex items-center justify-center text-sm border border-accent-cyan/30">
               2
             </div>
-            <h3 className="font-bold text-white text-base">Multimodal Gemini Scan</h3>
+            <h3 className="font-bold text-white text-base">{hi ? "Gemini से विश्लेषण" : "Multimodal Gemini Scan"}</h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              The AI highlights specific deceptive patterns, extracted quotes, fake urgency, and unverified payment authorization traps.
+              {hi ? "एआई संकेत और उनसे जुड़े शब्द दिखाता है, जैसे भुगतान की माँग या जल्दबाज़ी का दबाव।" : "The AI highlights specific deceptive patterns, extracted quotes, fake urgency, and unverified payment authorization traps."}
             </p>
           </div>
 
@@ -175,9 +172,9 @@ export default function HomePage() {
             <div className="w-9 h-9 rounded-xl bg-accent-blue/20 text-accent-cyan font-bold flex items-center justify-center text-sm border border-accent-cyan/30">
               3
             </div>
-            <h3 className="font-bold text-white text-base">Prepare Official Action</h3>
+            <h3 className="font-bold text-white text-base">{hi ? "रिपोर्ट तैयार करें" : "Prepare Official Action"}</h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Export an official incident report draft pre-formatted for cybercrime.gov.in and dial 1930 with all key details ready.
+              {hi ? "ड्राफ़्ट की समीक्षा करें। वित्तीय धोखाधड़ी के लिए 1930 पर कॉल करें या cybercrime.gov.in पर रिपोर्ट करें।" : "Review the incident draft. For financial cyber fraud, call 1930 or report at cybercrime.gov.in."}
             </p>
           </div>
         </div>
@@ -185,9 +182,9 @@ export default function HomePage() {
         <div className="mt-10 text-center">
           <Link
             href="/analyze"
-            className="inline-flex items-center space-x-2 px-8 py-3.5 rounded-xl bg-accent-blue text-white font-bold text-sm shadow-glow hover:bg-blue-600 transition-all"
+            className="inline-flex items-center space-x-2 px-8 py-3.5 rounded-xl bg-blue-700 text-white font-bold text-sm shadow-glow hover:bg-blue-600 transition-all"
           >
-            <span>Start Analysis Now</span>
+            <span>{hi ? "जाँच शुरू करें" : "Start Analysis Now"}</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>

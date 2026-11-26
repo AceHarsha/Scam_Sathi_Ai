@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useRef, ChangeEvent, DragEvent } from "react";
+import React, { useState, useRef, DragEvent } from "react";
+import Image from "next/image";
+import { MAX_FILE_BYTES, MAX_TEXT_CHARS, MAX_CONTEXT_CHARS, IMAGE_TYPES } from "@/lib/limits";
 import {
   FileText,
   Image as ImageIcon,
@@ -10,12 +12,11 @@ import {
   Lock,
   Sparkles,
   Loader2,
-  CheckCircle2,
   KeyRound,
   ExternalLink,
 } from "lucide-react";
 import { useLanguage } from "./LanguageContext";
-import { AnalysisResponse, UserLanguage } from "@/types/analysis";
+import { AnalysisResponse } from "@/types/analysis";
 
 interface AnalysisFormProps {
   initialText?: string;
@@ -28,7 +29,7 @@ export default function AnalysisForm({
   initialContext = "",
   onAnalysisComplete,
 }: AnalysisFormProps) {
-  const { language, setLanguage, t } = useLanguage();
+  const { language, t } = useLanguage();
 
   const [activeTab, setActiveTab] = useState<"text" | "image">("text");
   const [text, setText] = useState(initialText);
@@ -37,14 +38,16 @@ export default function AnalysisForm({
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const [moneySent, setMoneySent] = useState(false);
   const [credentialsShared, setCredentialsShared] = useState(false);
-  const [privacyConsent, setPrivacyConsent] = useState(true);
+  const [privacyConsent, setPrivacyConsent] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [loadingStep, setLoadingStep] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [setupRequiredInfo, setSetupRequiredInfo] = useState<any | null>(null);
+  const [setupRequiredInfo, setSetupRequiredInfo] = useState(false);
 
   const [isDragging, setIsDragging] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  React.useEffect(() => () => pending.current?.abort(), []);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Sync initialText and initialContext when sample scenario is clicked
@@ -63,30 +66,29 @@ export default function AnalysisForm({
 
   const handleFileChange = (file: File) => {
     setErrorMessage(null);
-    setSetupRequiredInfo(null);
+    setSetupRequiredInfo(false);
 
     // Validate size (4 MB)
-    if (file.size > 4 * 1024 * 1024) {
+    if (file.size > MAX_FILE_BYTES) {
       setErrorMessage(t.form.errors.fileTooLarge);
       return;
     }
 
     // Validate type
-    const validTypes = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
-    if (!validTypes.includes(file.type)) {
+    if (!file.size || !IMAGE_TYPES.includes(file.type.replace("image/jpg", "image/jpeg"))) {
       setErrorMessage(t.form.errors.invalidFileType);
       return;
     }
 
     setSelectedFile(file);
-
-    // Create thumbnail preview
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setFilePreview(e.target?.result as string);
-    };
-    reader.readAsDataURL(file);
   };
+
+  React.useEffect(() => {
+    if (!selectedFile) return;
+    const url = URL.createObjectURL(selectedFile);
+    setFilePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedFile]);
 
   const removeSelectedFile = () => {
     setSelectedFile(null);
@@ -116,12 +118,13 @@ export default function AnalysisForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (pending.current) return;
     setErrorMessage(null);
-    setSetupRequiredInfo(null);
+    setSetupRequiredInfo(false);
 
     // Validation
-    const hasText = text.trim().length > 0;
-    const hasImage = selectedFile !== null;
+    const hasText = activeTab === "text" && text.trim().length > 0;
+    const hasImage = activeTab === "image" && selectedFile !== null;
 
     if (!hasText && !hasImage) {
       setErrorMessage(t.form.errors.emptyInput);
@@ -129,17 +132,13 @@ export default function AnalysisForm({
     }
 
     if (!privacyConsent) {
-      setErrorMessage("Please acknowledge the safety and consent notice before proceeding.");
+      setErrorMessage(language === "hi" ? "विश्लेषण के लिए अपनी सहमति दें।" : "Please confirm consent to send this evidence to Gemini.");
       return;
     }
 
+    const controller = new AbortController();
+    pending.current = controller;
     setIsLoading(true);
-    setLoadingStep(1);
-
-    // Progress step simulation for UI feedback
-    const timer1 = setTimeout(() => setLoadingStep(2), 1200);
-    const timer2 = setTimeout(() => setLoadingStep(3), 2800);
-
     try {
       const formData = new FormData();
       if (hasText) formData.append("text", text);
@@ -155,28 +154,30 @@ export default function AnalysisForm({
       const response = await fetch("/api/analyze", {
         method: "POST",
         body: formData,
+        signal: controller.signal,
       });
 
       const data = await response.json();
 
       if (!response.ok) {
         if (response.status === 503 && data.code === "GEMINI_NOT_CONFIGURED") {
-          setSetupRequiredInfo(data.setupInstructions || true);
-          setErrorMessage(data.error);
+          setSetupRequiredInfo(true);
+          setErrorMessage(t.form.errors.apiMissing);
         } else {
-          setErrorMessage(data.error || "Failed to analyze message. Please retry.");
+          const hindiError = response.status === 429 ? "सेवा व्यस्त है। थोड़ी देर बाद प्रयास करें।"
+            : response.status === 400 || response.status === 413 ? "संदेश या चित्र का आकार और प्रारूप जाँचें।"
+            : "विश्लेषण पूरा नहीं हुआ। थोड़ी देर बाद दोबारा प्रयास करें।";
+          setErrorMessage(language === "hi" ? hindiError : data.error || "Analysis failed. Please retry.");
         }
-        setIsLoading(false);
         return;
       }
 
       onAnalysisComplete(data, { text: hasText ? text : undefined, moneySent });
-    } catch (err: any) {
-      console.error("Analysis network error:", err);
-      setErrorMessage("Unable to connect to the analysis server. Please check your network connection.");
+    } catch {
+      if (controller.signal.aborted) return;
+      setErrorMessage(language === "hi" ? "सर्वर से संपर्क नहीं हुआ। दोबारा प्रयास करें।" : "Unable to connect to the analysis server. Please check your network connection.");
     } finally {
-      clearTimeout(timer1);
-      clearTimeout(timer2);
+      pending.current = null;
       setIsLoading(false);
     }
   };
@@ -198,7 +199,7 @@ export default function AnalysisForm({
 
       {/* Error or Setup Required Banner */}
       {errorMessage && (
-        <div className="mb-6 p-5 rounded-2xl bg-concern-high/15 border border-concern-high/40 text-red-200">
+        <div role="alert" className="mb-6 p-5 rounded-2xl bg-concern-high/15 border border-concern-high/40 text-red-200">
           <div className="flex items-start space-x-3">
             <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
             <div className="flex-1 text-sm">
@@ -207,31 +208,10 @@ export default function AnalysisForm({
                 <div className="mt-3 p-4 rounded-xl bg-surface/90 border border-slate-700 space-y-2 text-xs text-slate-300">
                   <div className="flex items-center space-x-1.5 text-accent-cyan font-bold">
                     <KeyRound className="w-4 h-4" />
-                    <span>How to set up your free Gemini API Key:</span>
+                    <span>{language === "hi" ? "सेवा सेटअप" : "Service setup"}</span>
                   </div>
-                  <ol className="list-decimal list-inside space-y-1.5 pt-1 text-slate-300">
-                    <li>
-                      Visit{" "}
-                      <a
-                        href="https://aistudio.google.com/apikey"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-accent-cyan underline inline-flex items-center space-x-1"
-                      >
-                        <span>Google AI Studio</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>{" "}
-                      and generate a free Gemini API key.
-                    </li>
-                    <li>
-                      Create a <code className="text-accent-cyan">.env.local</code> file in this project root.
-                    </li>
-                    <li>
-                      Add: <code className="text-accent-cyan">GEMINI_API_KEY=your_key_here</code> and{" "}
-                      <code className="text-accent-cyan">GEMINI_MODEL=gemini-2.5-flash</code>.
-                    </li>
-                    <li>Restart or reload the app to run live multimodal analyses.</li>
-                  </ol>
+                  <p>{language === "hi" ? "संचालक सर्वर पर GEMINI_API_KEY सेट करें और ऐप दोबारा शुरू करें।" : "The operator can set GEMINI_API_KEY on the server and restart the app."}</p>
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-accent-cyan underline">Google AI Studio <ExternalLink className="inline w-3 h-3" /></a>
                 </div>
               )}
             </div>
@@ -243,10 +223,12 @@ export default function AnalysisForm({
       <div className="flex items-center space-x-2 p-1.5 rounded-2xl bg-surface border border-surface-border mb-6">
         <button
           type="button"
+          disabled={isLoading}
+          aria-pressed={activeTab === "text"}
           onClick={() => setActiveTab("text")}
           className={`flex-1 flex items-center justify-center space-x-2 py-3 rounded-xl text-sm font-semibold transition-all ${
             activeTab === "text"
-              ? "bg-accent-blue text-white shadow-glow"
+              ? "bg-blue-700 text-white shadow-glow"
               : "text-slate-400 hover:text-white"
           }`}
         >
@@ -256,10 +238,12 @@ export default function AnalysisForm({
 
         <button
           type="button"
+          disabled={isLoading}
+          aria-pressed={activeTab === "image"}
           onClick={() => setActiveTab("image")}
           className={`flex-1 flex items-center justify-center space-x-2 py-3 rounded-xl text-sm font-semibold transition-all ${
             activeTab === "image"
-              ? "bg-accent-blue text-white shadow-glow"
+              ? "bg-blue-700 text-white shadow-glow"
               : "text-slate-400 hover:text-white"
           }`}
         >
@@ -268,7 +252,8 @@ export default function AnalysisForm({
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit}>
+        <fieldset disabled={isLoading} className="space-y-6">
         {/* Tab 1: Text Input */}
         {activeTab === "text" && (
           <div className="space-y-2">
@@ -276,12 +261,13 @@ export default function AnalysisForm({
               <textarea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                maxLength={10000}
+                aria-label={t.form.tabText}
+                maxLength={MAX_TEXT_CHARS}
                 rows={6}
                 placeholder={t.form.textPlaceholder}
-                className="w-full p-4 rounded-2xl bg-surface/90 border border-surface-border text-white placeholder-slate-500 focus:outline-none focus:border-accent-cyan focus:ring-1 focus:ring-accent-cyan transition-all text-sm resize-y leading-relaxed font-mono"
+                className="w-full p-4 rounded-2xl bg-surface/90 border border-surface-border text-white placeholder-slate-400 focus:outline-none focus:border-accent-cyan focus:ring-1 focus:ring-accent-cyan transition-all text-sm resize-y leading-relaxed font-mono"
               />
-              <div className="absolute bottom-3 right-4 text-[11px] text-slate-500">
+              <div className="absolute bottom-3 right-4 text-[11px] text-slate-400">
                 {text.length} / 10,000 {t.form.charCount}
               </div>
             </div>
@@ -296,8 +282,7 @@ export default function AnalysisForm({
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
-                className={`border-2 border-dashed rounded-2xl p-8 sm:p-12 text-center cursor-pointer transition-all ${
+                className={`relative focus-within:ring-2 focus-within:ring-cyan-300 border-2 border-dashed rounded-2xl p-8 sm:p-12 text-center cursor-pointer transition-all ${
                   isDragging
                     ? "border-accent-cyan bg-accent-cyan/10"
                     : "border-surface-border hover:border-accent-blue/50 bg-surface/60"
@@ -308,7 +293,8 @@ export default function AnalysisForm({
                   ref={fileInputRef}
                   onChange={(e) => e.target.files?.[0] && handleFileChange(e.target.files[0])}
                   accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
+                  aria-label={t.form.uploadTitle}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 />
                 <div className="flex flex-col items-center justify-center space-y-3">
                   <div className="p-3.5 rounded-full bg-surface-elevated text-accent-cyan shadow-glow-cyan">
@@ -328,10 +314,9 @@ export default function AnalysisForm({
               <div className="p-4 rounded-2xl bg-surface border border-surface-border flex items-center justify-between">
                 <div className="flex items-center space-x-3 overflow-hidden">
                   {/* Thumbnail */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
+                  <Image unoptimized width={64} height={64}
                     src={filePreview}
-                    alt="Uploaded Evidence"
+                    alt={t.form.fileSelected}
                     className="w-16 h-16 object-cover rounded-xl border border-slate-700"
                   />
                   <div className="truncate">
@@ -360,15 +345,17 @@ export default function AnalysisForm({
 
         {/* Optional Context Field */}
         <div>
-          <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase tracking-wider">
+          <label htmlFor="evidence-context" className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase tracking-wider">
             {t.form.contextLabel}
           </label>
           <input
             type="text"
+            id="evidence-context"
+            maxLength={MAX_CONTEXT_CHARS}
             value={context}
             onChange={(e) => setContext(e.target.value)}
             placeholder={t.form.contextPlaceholder}
-            className="w-full px-4 py-3 rounded-xl bg-surface/90 border border-surface-border text-white placeholder-slate-500 focus:outline-none focus:border-accent-cyan text-sm"
+            className="w-full px-4 py-3 rounded-xl bg-surface/90 border border-surface-border text-white placeholder-slate-400 focus:outline-none focus:border-accent-cyan text-sm"
           />
         </div>
 
@@ -410,7 +397,7 @@ export default function AnalysisForm({
         <div className="p-4 rounded-2xl bg-surface/60 border border-surface-border text-xs text-slate-300 space-y-2">
           <div className="flex items-center space-x-2 text-accent-cyan font-semibold">
             <Lock className="w-3.5 h-3.5" />
-            <span>Zero-Storage & URL Safety Guarantee</span>
+            <span>{language === "hi" ? "विश्लेषण से पहले" : "Before sending evidence"}</span>
           </div>
           <p className="text-[11px] text-slate-400">
             {t.form.privacyConsentNotice}
@@ -431,31 +418,23 @@ export default function AnalysisForm({
         {/* Submit Button & Loading State */}
         <div>
           {isLoading ? (
-            <div className="w-full p-6 rounded-2xl bg-surface-elevated border border-accent-blue/40 text-center space-y-3">
+            <div role="status" className="w-full p-6 rounded-2xl bg-surface-elevated border border-accent-blue/40 text-center space-y-3">
               <div className="flex items-center justify-center space-x-3 text-accent-cyan font-semibold text-sm">
                 <Loader2 className="w-5 h-5 animate-spin" />
                 <span>{t.form.submittingButton}</span>
               </div>
-              <div className="w-full bg-surface rounded-full h-2 overflow-hidden border border-slate-700">
-                <div
-                  className="bg-gradient-to-r from-accent-blue to-accent-cyan h-2 rounded-full transition-all duration-700 ease-out"
-                  style={{ width: `${loadingStep * 33}%` }}
-                />
-              </div>
-              <p className="text-xs text-slate-400 italic">
-                {t.form.estimatedWait}
-              </p>
             </div>
           ) : (
             <button
               type="submit"
-              className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-accent-blue to-accent-cyan text-white font-bold text-base hover:opacity-95 transition-all shadow-glow flex items-center justify-center space-x-2 group"
+              className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-blue-700 to-cyan-800 text-white font-bold text-base hover:opacity-95 transition-all shadow-glow flex items-center justify-center space-x-2 group"
             >
               <Sparkles className="w-5 h-5 text-white group-hover:rotate-12 transition-transform" />
               <span>{t.form.submitButton}</span>
             </button>
           )}
         </div>
+        </fieldset>
       </form>
     </div>
   );

@@ -130,7 +130,6 @@ describe("Evaluation Benchmark - 12 Labeled Scenarios", () => {
   });
 
   it("evaluates deterministic safety guardrail on high concern KYC alert", () => {
-    const kycCase = LABELED_TEST_CASES[0];
     const simulatedResponse: AnalysisResponse = {
       concern: "HIGH_CONCERN",
       headline: "Fake SBI Account Block Threat",
@@ -161,7 +160,6 @@ describe("Evaluation Benchmark - 12 Labeled Scenarios", () => {
   });
 
   it("evaluates deterministic safety guardrail on ambiguous case", () => {
-    const ambiguousCase = LABELED_TEST_CASES[9];
     const simulatedAmbiguous: AnalysisResponse = {
       concern: "INSUFFICIENT_EVIDENCE",
       headline: "Ambiguous or Unspecified Message",

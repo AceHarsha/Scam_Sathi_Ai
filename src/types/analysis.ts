@@ -28,22 +28,6 @@ export const AnalysisResponseSchema = z.object({
 
 export type AnalysisResponse = z.infer<typeof AnalysisResponseSchema>;
 
-export interface IncidentDraft {
-  id: string;
-  timestamp: string;
-  caseType: string;
-  concern: ConcernLevel;
-  headline: string;
-  summary: string;
-  evidenceExcerpt: string;
-  userInputSummary: string;
-  moneySent: boolean;
-  credentialsShared: boolean;
-  recommendedActions: string[];
-  officialHelpline: string;
-  officialPortal: string;
-}
-
 export interface StoredAnalysisItem {
   id: string;
   createdAt: string;

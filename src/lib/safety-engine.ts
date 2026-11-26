@@ -4,8 +4,6 @@ import { AnalysisResponse, ConcernLevel } from "@/types/analysis";
 export const OFFICIAL_RESOURCES = {
   cybercrime_portal: "https://cybercrime.gov.in",
   national_helpline: "1930",
-  guidance_en: "Call 1930 immediately for financial fraud within golden hours. File formal complaint at cybercrime.gov.in.",
-  guidance_hi: "वित्तीय धोखाधड़ी की स्थिति में तुरंत 1930 पर कॉल करें। cybercrime.gov.in पर आधिकारिक शिकायत दर्ज करें।",
 };
 
 /**
@@ -51,7 +49,7 @@ export function validateImageMagicBytes(buffer: Buffer): { valid: boolean; mime?
 
 /**
  * Redacts obvious sensitive numbers (OTP, UPI PIN, CVV, Card numbers, Aadhaar)
- * to ensure sensitive credentials are never stored or exported.
+ * Users must review free-form content for other identifying details.
  */
 export function redactSensitiveData(text: string): string {
   if (!text) return "";
@@ -72,7 +70,9 @@ export function redactSensitiveData(text: string): string {
     }
   );
 
-  return sanitized;
+  sanitized = sanitized.replace(/(?:ओटीपी|पिन|सीवीवी|कोड)[\s:=-]*(?:है)?[\s:=-]*[0-9०-९]{3,6}(?![0-9०-९])/gu,
+    match => match.replace(/[0-9०-९]+/u, "[REDACTED-PIN]"));
+  return sanitized.replace(/\b\d{3,6}(?=\s+(?:is\s+)?(?:your\s+)?(?:otp|pin|cvv)\b)/gi, "[REDACTED-PIN]");
 }
 
 /**
@@ -83,17 +83,10 @@ export function sanitizeUrlsToInert(text: string): string {
   if (!text) return "";
   // Defang URL schemes so they are harmless inert text (e.g., https:// -> hxxps:// or [URL: ...])
   return text.replace(/(https?:\/\/|www\.)[^\s<>"']+/gi, (url) => {
-    return `[Suspicious Link: ${url.replace(/^https?:\/\//i, "hxxp://")}]`;
+    return `[Suspicious Link: ${url.replace(/^https?:\/\//i, "hxxp://").replace(/^www\./i, "www[.]") }]`;
   });
 }
 
-/**
- * Deterministic Safety Layer:
- * 1. Overrides concern to INSUFFICIENT_EVIDENCE if evidence is unreadable.
- * 2. Injects urgent bank & 1930 guidance if money was already transferred.
- * 3. Enforces official hardcoded helpline references.
- * 4. Eliminates any fake safety certifications or percentages.
- */
 export function applyDeterministicSafetyLayer(
   rawResponse: AnalysisResponse,
   flags: { moneySent?: boolean; credentialsShared?: boolean; userLanguage?: "en" | "hi" }
@@ -101,13 +94,13 @@ export function applyDeterministicSafetyLayer(
   const lang = flags.userLanguage || rawResponse.user_language || "en";
   let concern: ConcernLevel = rawResponse.concern;
 
-  // Rule 1: If evidence is UNREADABLE and no solid signals, override to INSUFFICIENT_EVIDENCE
-  if (rawResponse.evidence_quality === "UNREADABLE" && rawResponse.signals.length === 0) {
+  // Unreadable evidence cannot support a positive finding.
+  if (rawResponse.evidence_quality === "UNREADABLE") {
     concern = "INSUFFICIENT_EVIDENCE";
   }
 
-  const immediateActions = [...rawResponse.immediate_actions];
-  const followUpActions = [...rawResponse.follow_up_actions];
+  const immediateActions = rawResponse.evidence_quality === "UNREADABLE" ? [] : [...rawResponse.immediate_actions];
+  const followUpActions = rawResponse.evidence_quality === "UNREADABLE" ? [] : [...rawResponse.follow_up_actions];
 
   // Rule 2: If money was already sent, prioritize immediate bank freeze & 1930
   if (flags.moneySent) {
@@ -118,8 +111,8 @@ export function applyDeterministicSafetyLayer(
 
     const helplineInstruction =
       lang === "hi"
-        ? `राष्ट्रीय साइबर वित्तीय हेल्पलाइन 1930 पर तुरंत कॉल करें (गोल्डन आवर के भीतर कॉल करने से धन वापसी की संभावना बढ़ जाती है)।`
-        : `Dial the National Cybercrime Financial Fraud Helpline '1930' immediately (acting within the initial golden hours maximizes recovery chances).`;
+        ? `राष्ट्रीय साइबर वित्तीय हेल्पलाइन 1930 पर तुरंत कॉल करें।`
+        : `Dial the National Cybercrime Financial Fraud Helpline '1930' immediately (use this number to report financial cyber fraud).`;
 
     // Put these at the top of immediate actions
     immediateActions.unshift(bankInstruction, helplineInstruction);
@@ -140,9 +133,7 @@ export function applyDeterministicSafetyLayer(
       ? "विस्तृत शिकायत और सबूत cybercrime.gov.in पोर्टल पर आधिकारिक तौर पर दर्ज करें।"
       : "File a formal incident report on the official Indian Cyber Crime portal at cybercrime.gov.in.";
 
-  if (!followUpActions.some((a) => a.includes("cybercrime.gov.in"))) {
-    followUpActions.push(portalInstruction);
-  }
+  followUpActions.push(portalInstruction);
 
   // Deduplicate actions
   const uniqueImmediate = Array.from(new Set(immediateActions));
@@ -151,9 +142,23 @@ export function applyDeterministicSafetyLayer(
   return {
     ...rawResponse,
     concern,
-    immediate_actions: uniqueImmediate,
-    follow_up_actions: uniqueFollowUp,
-    summary: redactSensitiveData(rawResponse.summary),
-    headline: redactSensitiveData(rawResponse.headline),
+    ...(rawResponse.evidence_quality === "UNREADABLE" ? {
+      headline: lang === "hi" ? "सबूत स्पष्ट नहीं है" : "The evidence is unreadable",
+      summary: lang === "hi" ? "स्पष्ट चित्र या संदेश का पाठ दें।" : "Try a clearer screenshot or paste the message text.",
+      case_type: lang === "hi" ? "अज्ञात" : "Unknown",
+    } : {
+      summary: redactSensitiveData(rawResponse.summary),
+      headline: redactSensitiveData(rawResponse.headline),
+      case_type: redactSensitiveData(rawResponse.case_type),
+    }),
+    immediate_actions: uniqueImmediate.map(redactSensitiveData),
+    follow_up_actions: uniqueFollowUp.map(redactSensitiveData),
+    signals: rawResponse.evidence_quality === "UNREADABLE" ? [] : rawResponse.signals.map(s => ({
+      code: redactSensitiveData(s.code),
+      label: redactSensitiveData(s.label),
+      explanation: redactSensitiveData(s.explanation),
+      evidence_excerpt: s.evidence_excerpt && redactSensitiveData(s.evidence_excerpt),
+    })),
+    uncertainties: rawResponse.uncertainties.map(redactSensitiveData),
   };
 }

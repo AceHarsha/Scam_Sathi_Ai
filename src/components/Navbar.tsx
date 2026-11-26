@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Shield, PhoneCall, Globe, Menu, X, AlertTriangle } from "lucide-react";
+import { Shield, PhoneCall, Menu, X } from "lucide-react";
 import { useLanguage } from "./LanguageContext";
 
 export default function Navbar() {
@@ -19,7 +19,7 @@ export default function Navbar() {
   ];
 
   return (
-    <header className="sticky top-0 z-50 w-full glass-panel border-b border-surface-border">
+    <header className="no-print sticky top-0 z-50 w-full glass-panel border-b border-surface-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20">
           {/* Logo & Brand */}
@@ -51,6 +51,7 @@ export default function Navbar() {
               return (
                 <Link
                   key={link.href}
+                  aria-current={isActive ? "page" : undefined}
                   href={link.href}
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-all ${
                     isActive
@@ -73,10 +74,10 @@ export default function Navbar() {
                 onClick={() => setLanguage("en")}
                 className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-all ${
                   language === "en"
-                    ? "bg-accent-blue text-white shadow-glow"
+                    ? "bg-blue-700 text-white shadow-glow"
                     : "text-slate-400 hover:text-white"
                 }`}
-                aria-label="Switch to English"
+                aria-label="EN — English" aria-pressed={language === "en"}
               >
                 EN
               </button>
@@ -85,10 +86,10 @@ export default function Navbar() {
                 onClick={() => setLanguage("hi")}
                 className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-all ${
                   language === "hi"
-                    ? "bg-accent-blue text-white shadow-glow"
+                    ? "bg-blue-700 text-white shadow-glow"
                     : "text-slate-400 hover:text-white"
                 }`}
-                aria-label="Switch to Hindi"
+                aria-label="हिंदी" aria-pressed={language === "hi"}
               >
                 हिंदी
               </button>
@@ -109,7 +110,7 @@ export default function Navbar() {
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="md:hidden p-2 rounded-xl text-slate-300 hover:text-white hover:bg-surface-elevated focus:outline-none"
-              aria-label="Toggle navigation menu"
+              aria-label={language === "hi" ? "नेविगेशन मेन्यू" : "Toggle navigation menu"} aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -126,6 +127,7 @@ export default function Navbar() {
               return (
                 <Link
                   key={link.href}
+                  aria-current={isActive ? "page" : undefined}
                   href={link.href}
                   onClick={() => setMobileMenuOpen(false)}
                   className={`px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${

@@ -1,131 +1,63 @@
-# ScamSathi AI (स्कैमसाथी AI)
+# ScamSathi AI · स्कैमसाथी AI
 
-**India's Digital Scam Awareness & Incident-Preparation Assistant**  
-*From suspicious message to safer next steps, with evidence-grounded AI explanations in English and Hindi.*
+ScamSathi helps people in India interpret a suspicious message or screenshot, understand the evidence, and prepare a report they control. It supports English and Hindi. Intended users include bank customers receiving KYC warnings, job seekers asked to pay recruitment fees, and UPI users facing refund or payment requests.
 
-[![Version](https://img.shields.io/badge/version-MVP%201.0-blue.svg)](#)
-[![Next.js](https://img.shields.io/badge/Next.js-15.5-black.svg)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg)](https://www.typescriptlang.org/)
-[![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-3.4-38bdf8.svg)](https://tailwindcss.com/)
-[![Tests](https://img.shields.io/badge/Vitest-21%20Passed-brightgreen.svg)](#)
-[![Gemini Multimodal](https://img.shields.io/badge/Google%20Gen%20AI-SDK%20v3.6-blueviolet.svg)](https://aistudio.google.com/)
+The Reserve Bank of India documents unsolicited messages that use KYC updates to obtain credentials. The Ministry of Home Affairs also documents organized part-time job fraud. These sources establish the underlying problem. The hackathon assignment and reason for its alignment score remain unverified. [RBI KYC advisory](https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=57244) · [Ministry of Home Affairs job fraud advisory](https://www.pib.gov.in/PressReleaseIframePage.aspx?PRID=1982936&lang=2&reg=48)
 
----
+## Run locally
 
-## 🛡️ Mission & Overview
+Use a supported Node.js LTS release that satisfies the version in package.json. From this repository, run the following commands. For a fresh setup, copy the example and edit the server key in your local file.
 
-Every day, millions of Indian students, senior citizens, UPI users, and small business owners receive deceptive SMS, WhatsApp forwards, fake work-from-home offers, and electricity disconnection threats. 
-
-**ScamSathi AI** provides a fast, privacy-preserving, and evidence-grounded assistant that:
-1. Analyzes suspicious text and screenshots via **multimodal Google Gemini Flash**.
-2. Highlights exact evidence-backed red flags (artificial urgency, advance fees, OTP/PIN manipulation).
-3. Prepares an official, user-reviewed **Incident Report Draft** with personal credentials automatically redacted.
-4. Guides victims directly to verified national resources: **Helpline 1930** and **[cybercrime.gov.in](https://cybercrime.gov.in)**.
-
----
-
-## ⚡ Key Features & Safety Guarantees
-
-- **Trendy Cyber-Safety UI:** High-contrast dark theme (`#080D18`), neon accents, glassmorphic headers, responsive mobile layout (375px+).
-- **Multimodal Analysis:** Handles pasted messages (up to 10,000 characters) and screenshots (PNG, JPEG, WebP up to 4 MB).
-- **Strictly Grounded (No False Safety):** Uses categories `HIGH_CONCERN`, `NEEDS_REVIEW`, and `INSUFFICIENT_EVIDENCE`. *Never displays a false "100% Safe" badge.*
-- **Zero URL Visiting (SSRF Prevention):** Suspicious links are defanged into inert text (e.g. `[Suspicious Link: hxxp://...]`). ScamSathi never visits, opens, or previews external links.
-- **Sensitive Data Redaction:** Automatically strips OTPs, UPI PINs, 16-digit card numbers, and 12-digit Aadhaar IDs from drafts and saved summaries.
-- **Opt-in Local History:** Saved reports live exclusively in browser `localStorage`. No remote database storage of screenshots or incident data.
-- **Bilingual Interface:** Full toggle between English and Hindi (हिंदी) across navigation, forms, results, and action steps.
-- **Truthful Setup State:** When `GEMINI_API_KEY` is not configured, ScamSathi transparently displays setup instructions instead of inventing fake AI responses.
-
----
-
-## 🚀 Quickstart Guide
-
-### 1. Prerequisites
-- **Node.js** >= 18.x (Node 22+ recommended)
-- **npm** or **pnpm**
-
-### 2. Clone & Install Dependencies
-```bash
-git clone https://github.com/your-username/scam-sathi-ai.git
-cd scam-sathi-ai
-npm install
+```sh
+npm ci
+cp -n .env.example .env.local
 ```
 
-### 3. Configure Environment Variables
-Copy the sample environment file:
-```bash
-cp .env.example .env.local
-```
-Add your free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey):
-```env
-GEMINI_API_KEY=your_actual_gemini_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
-```
+Set `GEMINI_API_KEY` to a key with Gemini API access and available generation quota. Optionally set `GEMINI_MODEL` to a multimodal model available to that account. The default is `gemini-3.5-flash`. Keep both variables server-side. Restart the server after editing them. [Google AI Studio](https://aistudio.google.com/apikey)
 
-### 4. Run the Development Server
-```bash
+```sh
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
 
----
+Open the app at [localhost:3000](http://localhost:3000). For a production build, run `npm run build` and then `npm start`. The health endpoint at `/api/health` reports local configuration and input limits. A successful generation also requires valid credentials, network access and provider capacity.
 
-## 🧪 Testing & Verification
+## Demonstration
 
-Run the comprehensive unit test suite:
-```bash
+1. Select the KYC or job example on the home page. Choose English or हिंदी, review the sample and consent to sending it to Gemini. Select Analyze.
+2. Compare each quoted warning sign with the source. Read what remains uncertain. For an alternate case, submit “Hello, please call me” or upload a synthetic screenshot of a request for a UPI PIN to receive a refund.
+3. Select the transferred-money option to see bank and 1930 guidance. The service exposes reporting resources even when AI analysis is unavailable. The Ministry of Home Affairs lists 1930 for financial fraud and cybercrime.gov.in for reporting. [Official reporting information](https://mrm-ncrp.mha.gov.in/restoration/)
+4. Edit the draft and remove unnecessary identifying details. Copy, print or download the reviewed text. Saving a result to local history is a separate opt-in action that saves an analysis summary. Open History to delete it.
+
+## How analysis works
+
+| Component | Responsibility |
+|---|---|
+| Next.js app and React forms | Collect the visible evidence and consent, display source quotations and uncertainties, and let users edit and export a draft. Screenshots have local object-URL previews. |
+| Node route at `POST /api/analyze` | Accept multipart text, image or both. Validate field types, language, flags, size and image signatures. Decode the image, apply orientation, resize and strip metadata before transmission. |
+| Server-side Gemini integration | Interpret varied wording and screenshot content together, explain deceptive tactics and return structured findings in the requested language. This is the task that needs language and vision understanding. |
+| Deterministic checks | Validate the output schema, language tag and text-only quotations. Reject unsupported output. Treat unreadable evidence as insufficient. Add official guidance according to money or credentials already shared. |
+| Browser report and history | Redact common credential patterns, build the editable draft and export the reviewed text. Retain at most 20 opted-in summaries in browser storage. |
+
+The API accepts up to 10,000 message characters, 2,000 context characters and one PNG, JPEG or WebP up to 4 MiB and 16 megapixels. The model receives image bytes and text. Submitted URLs render as text and the application does not fetch them. Ordinary analysis makes one provider request. A missing custom model can trigger one fallback to the default. Quota, validation and authentication failures surface to the caller. [Google structured output documentation](https://ai.google.dev/gemini-api/docs/structured-output)
+
+## Privacy and deployment
+
+Remove private details before submitting evidence. The app sends the selected content to Google for processing. The app has no incident database. Provider handling depends on the API account terms. Pattern-based redaction can miss names, contact details and unfamiliar credential formats. Anyone with access to the browser profile can read saved summaries. [Gemini API terms](https://ai.google.dev/gemini-api/terms)
+
+Deploy the built app to a Node-capable host with HTTPS, server-side secrets, native Sharp support, multipart upload capacity and a request duration of up to 120 seconds. Generation has a 90-second deadline. One running instance admits four concurrent analysis requests and up to 20 analysis submissions per rolling minute. Replicas have independent limits. A wider rollout needs a shared quota budget, trusted ingress rate limits and provider capacity. Browser history stays on the originating device.
+
+## Verification and limits
+
+```sh
+npm run typecheck
+npm run lint
 npm test
-```
-*Executes 21 Vitest tests covering magic bytes, sensitive number redactions, inert URL transformations, Zod schemas, and 12 benchmark evaluation scenarios.*
-
-Run the TypeScript typecheck:
-```bash
-npx tsc --noEmit
-```
-
-Build the production bundle:
-```bash
+npm audit
 npm run build
+npx playwright install chromium
+npm run test:e2e
 ```
 
-Verify the health check endpoint:
-```bash
-curl http://localhost:3000/api/health
-```
+The browser suite starts a local production server. To use installed Chrome, run `CHROME_CHANNEL=chrome npm run test:e2e`. To exercise the real provider, start a separately configured local server and run `npm run test:live`. The live script sends six synthetic examples and consumes quota. To select individual cases, run `npm run test:live -- job ordinary`.
 
----
-
-## 🏛️ Application Architecture & Routes
-
-| Route | Purpose |
-|-------|---------|
-| `/` | Landing page featuring cyber hero, sample scenarios, and core safety guarantees. |
-| `/analyze` | Interactive analysis workspace supporting text paste, screenshot upload, urgent flags, and live result dashboard. |
-| `/history` | Opt-in local session storage manager with single-item deletion, clear-all, and local-only disclosures. |
-| `/about` | Threat model, operational boundaries, anti-phishing disclosures, and verified reporting links. |
-| `/api/analyze` | Server-side Gemini multimodal analysis endpoint with magic byte validation and deterministic safety engine. |
-| `/api/health` | App readiness and model status check (never exposes secret keys). |
-
----
-
-## 📞 Official Emergency Resources
-
-- **National Cybercrime Helpline:** `1930` (Toll-free emergency helpline for financial fraud in India).
-- **National Cybercrime Reporting Portal:** [https://cybercrime.gov.in](https://cybercrime.gov.in)
-- **Bank Golden Hour Protocol:** If money was transferred, immediately contact your bank's verified customer care number (printed on your debit card or inside your official banking app) to freeze transactions.
-
----
-
-## ⚖️ Boundaries & Disclaimers
-
-> **Disclaimer:** ScamSathi AI is an educational awareness and incident-preparation tool developed independently. It is **NOT** a law enforcement agency, bank, or government portal. It does **not** automatically submit police reports and cannot determine legal guilt or authenticate senders. Users must verify all sensitive transactions through official channels.
-
----
-
-## 🚢 Deploying to Vercel
-
-1. Push your code to GitHub.
-2. Import the project into [Vercel](https://vercel.com).
-3. In Project Settings -> Environment Variables, add:
-   - `GEMINI_API_KEY`: Your Google AI Studio API key.
-   - `GEMINI_MODEL`: `gemini-2.5-flash`
-4. Deploy! Next.js App Router will automatically build with serverless Node.js runtime for the `/api/analyze` route.
+The engineering audit recorded 52 passing Vitest checks, 16 passing browser checks and zero npm advisory findings. Live Gemini returned evidence for a banking message and a UPI screenshot. Timeouts and quota errors also occurred. Screenshots can be misread, plausible messages can still be fraudulent, and sender identity and account status require independent verification. Results and outstanding checks are documented in the [engineering report and traceability matrix](./test-evidence.md).

@@ -64,7 +64,6 @@ export interface Dictionary {
     privacyConsentNotice: string;
     submitButton: string;
     submittingButton: string;
-    estimatedWait: string;
     errors: {
       emptyInput: string;
       fileTooLarge: string;
@@ -130,8 +129,8 @@ export const translations: Record<Language, Dictionary> = {
       analyzeButton: "Analyze a Message Now",
       learnMoreButton: "Explore Safety Rules",
       guarantees: {
-        privacy: "100% Privacy-Preserving",
-        privacySub: "Screenshots kept in memory only; never stored on servers.",
+        privacy: "Optional local history",
+        privacySub: "Save a summary on this device only if you choose.",
         multimodal: "Multimodal Gemini AI",
         multimodalSub: "Reads screenshot evidence and pasted text with deep contextual understanding.",
         zeroTracking: "Zero URL Following",
@@ -185,15 +184,14 @@ export const translations: Record<Language, Dictionary> = {
       removeFile: "Remove image",
       contextLabel: "Where did you receive this? (Optional Context)",
       contextPlaceholder: "e.g., Received on WhatsApp from an unknown number with +92 code, claiming to be electricity department...",
-      moneySentLabel: "I have already transferred money or shared sensitive credentials (PIN/OTP/Card)",
+      moneySentLabel: "I have already transferred money",
       moneySentWarning: "Emergency protocol will prioritize urgent bank freeze guidance and national cyber helpline 1930.",
       credentialsSharedLabel: "I entered my banking password or UPI PIN",
       languageLabel: "Analysis Output Language",
       privacyConsent: "I understand that submitted text and images are sent securely to the AI provider for real-time safety analysis.",
-      privacyConsentNotice: "ScamSathi does not visit links, does not store screenshots, and redacts sensitive numbers.",
+      privacyConsentNotice: "Remove private details first. Google Gemini processes the submitted evidence. Review the draft before sharing.",
       submitButton: "Analyze Red Flags Safely",
       submittingButton: "AI Examining Evidence...",
-      estimatedWait: "Estimated time: 3 - 6 seconds. Multimodal security reasoning in progress...",
       errors: {
         emptyInput: "Please provide either message text or upload a screenshot to analyze.",
         fileTooLarge: "File exceeds 4 MB maximum limit. Please choose a smaller image.",
@@ -226,7 +224,7 @@ export const translations: Record<Language, Dictionary> = {
       immediateActionsTitle: "Immediate Action Required",
       followUpActionsTitle: "Recommended Follow-up Steps",
       draftTitle: "User-Reviewed Incident Report Draft",
-      draftSubtitle: "Prepared for official cybercrime.gov.in reporting. Personal credentials redacted.",
+      draftSubtitle: "Prepared for official cybercrime.gov.in reporting. Check names, numbers and private details before sharing.",
       copyReport: "Copy Incident Report",
       copied: "Copied to Clipboard!",
       saveToHistory: "Save to Local History",
@@ -267,7 +265,7 @@ export const translations: Record<Language, Dictionary> = {
       analyzeButton: "संदेश की जांच करें",
       learnMoreButton: "सुरक्षा नियम जानें",
       guarantees: {
-        privacy: "100% गोपनीयता सुरक्षा",
+        privacy: "वैकल्पिक स्थानीय इतिहास",
         privacySub: "स्क्रीनशॉट केवल मेमोरी में प्रोसेस होते हैं; सर्वर पर सेव नहीं होते।",
         multimodal: "मल्टीमॉडल जेमिनी AI",
         multimodalSub: "स्क्रीनशॉट और टेक्स्ट दोनों को समझकर सटीक चेतावनी देता है।",
@@ -322,15 +320,14 @@ export const translations: Record<Language, Dictionary> = {
       removeFile: "हटाएं",
       contextLabel: "यह संदेश आपको कहाँ मिला? (वैकल्पिक संदर्भ)",
       contextPlaceholder: "उदा: अज्ञात विदेशी नंबर से व्हाट्सएप पर आया, बिजली विभाग होने का दावा कर रहा है...",
-      moneySentLabel: "मैंने पैसे भेज दिए हैं या संवेदनशील जानकारी (पिन/ओटीपी/पासवर्ड) साझा कर दी है",
+      moneySentLabel: "मैंने पहले ही पैसे भेज दिए हैं",
       moneySentWarning: "आपातकालीन प्रक्रिया बैंक खाता फ्रीज करने और 1930 हेल्पलाइन को प्राथमिकता देगी।",
       credentialsSharedLabel: "मैंने अपना यूपीआई पिन या पासवर्ड दर्ज किया है",
       languageLabel: "विश्लेषण की भाषा",
       privacyConsent: "मैं समझता/समझती हूँ कि सुरक्षा विश्लेषण के लिए डेटा AI सेवा प्रदाता को सुरक्षित रूप से भेजा जाता है।",
-      privacyConsentNotice: "स्कैमसाथी लिंक नहीं खोलता, स्क्रीनशॉट स्टोर नहीं करता, और पासवर्ड/ओटीपी छिपा देता है।",
+      privacyConsentNotice: "पहले निजी विवरण हटा दें। Google Gemini आपके सबूत का विश्लेषण करता है। साझा करने से पहले ड्राफ़्ट जाँचें।",
       submitButton: "संदेश की सुरक्षित जांच करें",
       submittingButton: "AI सबूतों की जांच कर रहा है...",
-      estimatedWait: "अनुमानित समय: 3 - 6 सेकंड। मल्टीमॉडल विश्लेषण जारी है...",
       errors: {
         emptyInput: "कृपया जांच के लिए संदेश का टेक्स्ट पेस्ट करें या स्क्रीनशॉट अपलोड करें।",
         fileTooLarge: "फ़ाइल 4 MB की सीमा से अधिक है। कृपया छोटी इमेज चुनें।",
@@ -363,7 +360,7 @@ export const translations: Record<Language, Dictionary> = {
       immediateActionsTitle: "तुरंत करने योग्य कदम",
       followUpActionsTitle: "आगे की अनुशंसित कार्रवाई",
       draftTitle: "आधिकारिक रिपोर्टिंग के लिए ड्राफ्ट",
-      draftSubtitle: "cybercrime.gov.in पर रिपोर्ट के लिए तैयार सारांश। व्यक्तिगत गोपनीय जानकारी हटा दी गई है।",
+      draftSubtitle: "cybercrime.gov.in पर रिपोर्ट के लिए तैयार सारांश। साझा करने से पहले नाम, नंबर और निजी विवरण जाँचें।",
       copyReport: "रिपोर्ट कॉपी करें",
       copied: "कॉपी हो गया!",
       saveToHistory: "डिवाइस पर सहेजें",

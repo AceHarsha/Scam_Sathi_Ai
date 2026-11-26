@@ -22,7 +22,7 @@ import {
 import { useLanguage } from "@/components/LanguageContext";
 
 export default function HistoryPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [historyItems, setHistoryItems] = useState<StoredAnalysisItem[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -37,9 +37,8 @@ export default function HistoryPage() {
   };
 
   const handleClearAll = () => {
-    if (window.confirm("Are you sure you want to delete all saved reports from this browser?")) {
-      clearAllLocalHistory();
-      setHistoryItems([]);
+    if (window.confirm(language === "hi" ? "इस ब्राउज़र की सभी रिपोर्ट हटाएँ?" : "Are you sure you want to delete all saved reports from this browser?")) {
+      if (clearAllLocalHistory()) setHistoryItems([]);
     }
   };
 
@@ -49,20 +48,20 @@ export default function HistoryPage() {
         return {
           icon: ShieldAlert,
           bg: "bg-red-500/20 text-red-300 border-red-500/40",
-          text: "HIGH CONCERN",
+          text: t.results.concernLevels.HIGH_CONCERN.title,
         };
       case "NEEDS_REVIEW":
         return {
           icon: AlertTriangle,
           bg: "bg-amber-500/20 text-amber-300 border-amber-500/40",
-          text: "NEEDS REVIEW",
+          text: t.results.concernLevels.NEEDS_REVIEW.title,
         };
       case "INSUFFICIENT_EVIDENCE":
       default:
         return {
           icon: HelpCircle,
           bg: "bg-slate-700 text-slate-300 border-slate-600",
-          text: "INSUFFICIENT EVIDENCE",
+          text: t.results.concernLevels.INSUFFICIENT_EVIDENCE.title,
         };
     }
   };
@@ -74,10 +73,10 @@ export default function HistoryPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-white flex items-center space-x-2">
             <Bookmark className="w-7 h-7 text-accent-cyan" />
-            <span>Saved Incident Summaries</span>
+            <span>{language === "hi" ? "सहेजी गई रिपोर्ट" : "Saved Incident Summaries"}</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Locally stored reports on this device. No data is stored on remote servers.
+            {language === "hi" ? "इस डिवाइस पर सहेजे गए सारांश।" : "Locally stored reports on this device. No data is stored on remote servers."}
           </p>
         </div>
 
@@ -88,7 +87,7 @@ export default function HistoryPage() {
             className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-300 text-xs font-semibold border border-red-500/30 transition-colors"
           >
             <Trash2 className="w-4 h-4" />
-            <span>Delete All Reports</span>
+            <span>{language === "hi" ? "सभी रिपोर्ट हटाएँ" : "Delete All Reports"}</span>
           </button>
         )}
       </div>
@@ -97,16 +96,14 @@ export default function HistoryPage() {
       <div className="p-4 rounded-2xl glass-panel border border-slate-700/60 flex items-start space-x-3 text-xs text-slate-300">
         <Lock className="w-4 h-4 text-accent-cyan shrink-0 mt-0.5" />
         <div>
-          <strong className="text-white">Device-Only Storage:</strong> Summaries are saved
-          exclusively to your browser&rsquo;s local storage. Raw screenshots and personal passwords
-          or OTPs are strictly excluded.
+          {language === "hi" ? "केवल इस ब्राउज़र में सारांश सहेजे जाते हैं। साझा डिवाइस पर उपयोग के बाद इतिहास हटाएँ।" : "Summaries stay in this browser. On a shared device, delete them after use."}
         </div>
       </div>
 
       {/* History Items List */}
       {!loaded ? (
-        <div className="p-12 text-center text-slate-500 text-sm">
-          Loading saved summaries...
+        <div className="p-12 text-center text-slate-400 text-sm">
+          {language === "hi" ? "सहेजी गई रिपोर्ट लोड हो रही हैं…" : "Loading saved summaries..."}
         </div>
       ) : historyItems.length === 0 ? (
         <div className="glass-panel p-12 text-center rounded-3xl border border-surface-border space-y-4">
@@ -114,16 +111,16 @@ export default function HistoryPage() {
             <Info className="w-7 h-7" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-white">No Saved Reports Yet</h3>
+            <h2 className="text-base font-bold text-white">{language === "hi" ? "कोई रिपोर्ट सहेजी नहीं गई है" : "No Saved Reports Yet"}</h2>
             <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1">
-              After analyzing any suspicious message or screenshot, click &ldquo;Save to Local History&rdquo; to keep a reference draft.
+              {language === "hi" ? "विश्लेषण के बाद सारांश रखने के लिए स्थानीय इतिहास में सेव करें।" : "After analyzing any suspicious message or screenshot, click ‘Save to Local History’ to keep a reference draft."}
             </p>
           </div>
           <Link
             href="/analyze"
-            className="inline-flex items-center space-x-2 px-6 py-3 rounded-xl bg-accent-blue text-white text-xs font-bold shadow-glow hover:bg-blue-600 transition-all"
+            className="inline-flex items-center space-x-2 px-6 py-3 rounded-xl bg-blue-700 text-white text-xs font-bold shadow-glow hover:bg-blue-600 transition-all"
           >
-            <span>Analyze a Message</span>
+            <span>{language === "hi" ? "संदेश की जाँच करें" : "Analyze a Message"}</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
@@ -132,7 +129,7 @@ export default function HistoryPage() {
           {historyItems.map((item) => {
             const badge = getConcernBadge(item.concern);
             const Icon = badge.icon;
-            const dateStr = new Date(item.createdAt).toLocaleString("en-IN", {
+            const dateStr = new Date(item.createdAt).toLocaleString(language === "hi" ? "hi-IN" : "en-IN", {
               dateStyle: "medium",
               timeStyle: "short",
             });
@@ -155,7 +152,7 @@ export default function HistoryPage() {
                     </span>
                     {item.moneySent && (
                       <span className="text-[10px] uppercase font-bold text-red-400 bg-red-950/60 px-2 py-0.5 rounded border border-red-800">
-                        Funds Transferred
+                        {language === "hi" ? "पैसे भेजे गए" : "Funds Transferred"}
                       </span>
                     )}
                   </div>
@@ -169,7 +166,7 @@ export default function HistoryPage() {
                       type="button"
                       onClick={() => handleDeleteItem(item.id)}
                       className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-surface-elevated transition-colors"
-                      title="Delete report"
+                      title={language === "hi" ? "रिपोर्ट हटाएँ" : "Delete report"}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -177,9 +174,9 @@ export default function HistoryPage() {
                 </div>
 
                 <div>
-                  <h4 className="text-base font-bold text-white mb-1">
+                  <h2 className="text-base font-bold text-white mb-1">
                     {item.headline}
-                  </h4>
+                  </h2>
                   <p className="text-xs sm:text-sm text-slate-300 leading-relaxed bg-surface/50 p-3 rounded-xl border border-surface-border">
                     {item.summary}
                   </p>

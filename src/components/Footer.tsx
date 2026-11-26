@@ -7,7 +7,8 @@ import { useLanguage } from "./LanguageContext";
 import { OFFICIAL_RESOURCES } from "@/lib/safety-engine";
 
 export default function Footer() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const hi = language === "hi";
 
   return (
     <footer className="w-full border-t border-surface-border bg-surface/80 mt-16 text-slate-400 no-print">
@@ -28,10 +29,10 @@ export default function Footer() {
             <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
               <a
                 href="tel:1930"
-                className="inline-flex items-center space-x-2 px-5 py-3 rounded-xl bg-concern-high text-white font-bold text-sm hover:bg-red-600 transition-colors shadow-glow-danger"
+                className="inline-flex items-center space-x-2 px-5 py-3 rounded-xl bg-red-700 text-white font-bold text-sm hover:bg-red-600 transition-colors shadow-glow-danger"
               >
                 <PhoneCall className="w-4 h-4" />
-                <span>Dial 1930 Helpline</span>
+                <span>{t.emergency.helpline1930}</span>
               </a>
 
               <a
@@ -60,15 +61,15 @@ export default function Footer() {
             </p>
             <div className="flex items-center space-x-2 text-xs text-emerald-400">
               <CheckCircle2 className="w-4 h-4" />
-              <span>Evidence-based Multimodal Gemini Analysis</span>
+              <span>{hi ? "Gemini से सबूत पर आधारित विश्लेषण" : "Evidence-based Multimodal Gemini Analysis"}</span>
             </div>
           </div>
 
           {/* Column 2: Quick Links */}
           <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-white tracking-wider uppercase">
-              Quick Navigation
-            </h4>
+            <h2 className="text-sm font-semibold text-white tracking-wider uppercase">
+              {hi ? "अन्य पृष्ठ" : "Quick Navigation"}
+            </h2>
             <ul className="space-y-2 text-xs">
               <li>
                 <Link href="/" className="hover:text-accent-cyan transition-colors">
@@ -95,20 +96,20 @@ export default function Footer() {
 
           {/* Column 3: Trust & Boundaries */}
           <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-white tracking-wider uppercase flex items-center space-x-1.5">
+            <h2 className="text-sm font-semibold text-white tracking-wider uppercase flex items-center space-x-1.5">
               <Lock className="w-4 h-4 text-accent-blue" />
-              <span>Safety & Disclaimers</span>
-            </h4>
+              <span>{hi ? "सुरक्षा और सीमाएँ" : "Safety & Disclaimers"}</span>
+            </h2>
             <p className="text-xs text-slate-400 leading-relaxed">
               {t.emergency.disclaimer}
             </p>
           </div>
         </div>
 
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500">
-          <p>© {new Date().getFullYear()} ScamSathi AI. Built for Indian Cyber Safety Education.</p>
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400">
+          <p>© {new Date().getFullYear()} ScamSathi AI. {hi ? "भारत में साइबर सुरक्षा जागरूकता के लिए।" : "Built for Indian Cyber Safety Education."}</p>
           <p className="mt-2 sm:mt-0">
-            Powered by Google Gemini Multimodal Flash Model
+            {hi ? "Google Gemini द्वारा संचालित" : "Powered by Google Gemini Multimodal Flash Model"}
           </p>
         </div>
       </div>

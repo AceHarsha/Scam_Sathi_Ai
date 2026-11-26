@@ -1,172 +1,223 @@
-import { NextRequest, NextResponse } from "next/server";
-import { isGeminiConfigured, analyzeMessageWithGemini } from "@/lib/gemini";
+import { NextResponse } from "next/server";
+import sharp from "sharp";
+import { analyzeMessageWithGemini, isGeminiConfigured } from "@/lib/gemini";
+import { AnalysisError } from "@/lib/analysis-error";
 import {
-  validateImageMagicBytes,
+  MAX_FILE_BYTES,
+  MAX_TEXT_CHARS,
+  MAX_CONTEXT_CHARS,
+} from "@/lib/limits";
+import {
   applyDeterministicSafetyLayer,
+  validateImageMagicBytes,
 } from "@/lib/safety-engine";
-import { UserLanguage } from "@/types/analysis";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+const bodyLimit = MAX_FILE_BYTES + 96 * 1024;
+let active = 0;
+let recentCalls: number[] = [];
 
-const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4 MB
-const MAX_TEXT_LENGTH = 10000;
-
-export async function POST(req: NextRequest) {
+async function readForm(req: Request) {
+  const type = req.headers.get("content-type") || "";
+  if (!type.startsWith("multipart/form-data") || !req.body) {
+    throw new AnalysisError(
+      400,
+      "INVALID_CONTENT_TYPE",
+      "Please submit text or a screenshot using the form.",
+    );
+  }
+  const tooLarge = new AnalysisError(
+    413,
+    "BODY_TOO_LARGE",
+    "The upload exceeds the request size limit.",
+  );
+  if (Number(req.headers.get("content-length")) > bodyLimit) throw tooLarge;
+  let bytes = 0;
+  const stream = req.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        bytes += chunk.byteLength;
+        if (bytes > bodyLimit) throw tooLarge;
+        controller.enqueue(chunk);
+      },
+    }),
+    { signal: AbortSignal.any([req.signal, AbortSignal.timeout(15_000)]) },
+  );
   try {
-    // Check if Gemini API key is configured
-    if (!isGeminiConfigured()) {
-      return NextResponse.json(
-        {
-          error:
-            "Gemini API key is not configured. Please add GEMINI_API_KEY to your .env.local file or server environment variables.",
-          code: "GEMINI_NOT_CONFIGURED",
-          setupInstructions: {
-            step1: "Get a free Gemini API key from Google AI Studio: https://aistudio.google.com/apikey",
-            step2: "Create or edit .env.local in the project root directory.",
-            step3: "Add GEMINI_API_KEY=your_key_here and GEMINI_MODEL=gemini-2.5-flash",
-            step4: "Restart the application server.",
-          },
-        },
-        { status: 503 }
-      );
-    }
+    return await new Response(stream, {
+      headers: { "content-type": type },
+    }).formData();
+  } catch {
+    if (bytes > bodyLimit) throw tooLarge;
+    throw new AnalysisError(
+      400,
+      "INVALID_FORM",
+      "The upload was interrupted or unreadable.",
+    );
+  }
+}
 
-    // Verify content type is multipart/form-data
-    const contentType = req.headers.get("content-type") || "";
-    if (!contentType.includes("multipart/form-data")) {
-      return NextResponse.json(
-        {
-          error: "Request must be multipart/form-data containing 'text' or 'image' file.",
-          code: "INVALID_CONTENT_TYPE",
-        },
-        { status: 400 }
-      );
-    }
+function field(form: FormData, key: string, fallback = "") {
+  const value = form.get(key) ?? fallback;
+  if (typeof value !== "string" || form.getAll(key).length > 1) {
+    throw new AnalysisError(400, "INVALID_FIELD", "Unexpected form field.");
+  }
+  return value;
+}
 
-    const formData = await req.formData();
-    const text = (formData.get("text") as string) || "";
-    const context = (formData.get("context") as string) || "";
-    const userLanguage = ((formData.get("language") as string) || "en") as UserLanguage;
-    const moneySent = formData.get("moneySent") === "true";
-    const credentialsShared = formData.get("credentialsShared") === "true";
+async function readScreenshot(file: File) {
+  if (file.size > MAX_FILE_BYTES)
+    throw new AnalysisError(
+      400,
+      "FILE_TOO_LARGE",
+      "Choose an image up to 4 MB.",
+    );
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const signature = validateImageMagicBytes(bytes);
+  const invalid = new AnalysisError(
+    400,
+    "INVALID_IMAGE_FORMAT",
+    "Choose a readable PNG, JPEG or WebP screenshot, up to 16 megapixels.",
+  );
+  if (
+    !signature.valid ||
+    (file.type &&
+      file.type !== "application/octet-stream" &&
+      file.type.replace("image/jpg", "image/jpeg") !== signature.mime)
+  )
+    throw invalid;
+  try {
+    // Fully decode once, apply orientation, strip metadata and bound provider payload size.
+    return await sharp(bytes, {
+      limitInputPixels: 16_000_000,
+      failOn: "warning",
+    })
+      .rotate()
+      .resize({
+        width: 2560,
+        height: 2560,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .flatten({ background: "white" })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+  } catch {
+    throw invalid;
+  }
+}
 
-    const imageFile = formData.get("image") as File | null;
+async function analyze(req: Request) {
+  if (!isGeminiConfigured())
+    throw new AnalysisError(
+      503,
+      "GEMINI_NOT_CONFIGURED",
+      "The operator needs to configure the Gemini API key.",
+    );
+  const form = await readForm(req);
+  const text = field(form, "text");
+  const userContext = field(form, "context");
+  const userLanguage = field(form, "language", "en");
+  const money = field(form, "moneySent", "false");
+  const credentials = field(form, "credentialsShared", "false");
+  const image = form.get("image");
+  if (
+    (userLanguage !== "en" && userLanguage !== "hi") ||
+    ![money, credentials].every((v) => ["true", "false"].includes(v)) ||
+    typeof image === "string" ||
+    form.getAll("image").length > 1
+  ) {
+    throw new AnalysisError(
+      400,
+      "INVALID_FIELD",
+      "Check the language, options and image field.",
+    );
+  }
+  if (text.length > MAX_TEXT_CHARS)
+    throw new AnalysisError(
+      400,
+      "TEXT_TOO_LONG",
+      "Message exceeds 10,000 characters.",
+    );
+  if (userContext.length > MAX_CONTEXT_CHARS)
+    throw new AnalysisError(
+      400,
+      "CONTEXT_TOO_LONG",
+      "Context exceeds 2,000 characters.",
+    );
+  if (!text.trim() && !image?.size)
+    throw new AnalysisError(
+      400,
+      "MISSING_INPUT",
+      "Add a message or screenshot.",
+    );
+  const imageBuffer = image ? await readScreenshot(image) : undefined;
+  const now = Date.now();
+  recentCalls = recentCalls.filter((time) => time > now - 60_000);
+  if (recentCalls.length >= 20)
+    throw new AnalysisError(
+      429,
+      "BUSY",
+      "The service is busy. Try again in a minute.",
+    );
+  recentCalls.push(now);
+  const flags = {
+    userLanguage,
+    moneySent: money === "true",
+    credentialsShared: credentials === "true",
+  } as const;
+  const result = await analyzeMessageWithGemini({
+    text: text.trim(),
+    userContext,
+    imageBuffer,
+    imageMimeType: imageBuffer ? "image/jpeg" : undefined,
+    signal: req.signal,
+    ...flags,
+  });
+  return applyDeterministicSafetyLayer(result, flags);
+}
 
-    // Validate inputs: At least one input required
-    if (!text.trim() && (!imageFile || imageFile.size === 0)) {
-      return NextResponse.json(
-        {
-          error: "Please provide either message text or a screenshot to analyze.",
-          code: "MISSING_INPUT",
-        },
-        { status: 400 }
-      );
-    }
-
-    // Validate text length
-    if (text.length > MAX_TEXT_LENGTH) {
-      return NextResponse.json(
-        {
-          error: `Message text exceeds maximum length of ${MAX_TEXT_LENGTH} characters.`,
-          code: "TEXT_TOO_LONG",
-        },
-        { status: 400 }
-      );
-    }
-
-    let imageBuffer: Buffer | undefined;
-    let validatedMimeType: string | undefined;
-
-    // Validate image if provided
-    if (imageFile && imageFile.size > 0) {
-      if (imageFile.size > MAX_FILE_SIZE) {
-        return NextResponse.json(
-          {
-            error: `Image size exceeds the maximum allowed limit of 4 MB. Current size: ${(
-              imageFile.size /
-              (1024 * 1024)
-            ).toFixed(2)} MB.`,
-            code: "FILE_TOO_LARGE",
-          },
-          { status: 400 }
-        );
-      }
-
-      const arrayBuffer = await imageFile.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-
-      // Validate magic bytes to verify actual image format
-      const validation = validateImageMagicBytes(buffer);
-      if (!validation.valid || !validation.mime) {
-        return NextResponse.json(
-          {
-            error:
-              validation.error ||
-              "Unsupported or corrupted image. Only authentic PNG, JPEG, and WebP files are accepted.",
-            code: "INVALID_IMAGE_FORMAT",
-          },
-          { status: 400 }
-        );
-      }
-
-      imageBuffer = buffer;
-      validatedMimeType = validation.mime;
-    }
-
-    // Execute real Gemini multimodal analysis
-    const rawAnalysis = await analyzeMessageWithGemini({
-      text: text.trim() || undefined,
-      imageBuffer,
-      imageMimeType: validatedMimeType,
-      userContext: context.trim() || undefined,
-      moneySent,
-      credentialsShared,
-      userLanguage,
-    });
-
-    // Pass through deterministic safety layer:
-    // - Enforces unreadable evidence fallbacks
-    // - Guarantees urgent bank freeze and 1930 helpline if money was sent
-    // - Redacts sensitive numbers (OTP, PIN, cards)
-    // - Sanitizes URLs to inert text
-    const finalizedAnalysis = applyDeterministicSafetyLayer(rawAnalysis, {
-      moneySent,
-      credentialsShared,
-      userLanguage,
-    });
-
-    return NextResponse.json(finalizedAnalysis);
-  } catch (error: any) {
-    console.error("Error processing scam analysis request:", error);
-
-    if (error.message === "GEMINI_API_KEY_MISSING") {
-      return NextResponse.json(
-        {
-          error: "Gemini API key is not configured.",
-          code: "GEMINI_NOT_CONFIGURED",
-        },
-        { status: 503 }
-      );
-    }
-
-    if (error.message === "SCHEMA_VALIDATION_FAILED" || error.message === "INVALID_MODEL_JSON") {
-      return NextResponse.json(
-        {
-          error:
-            "The AI model returned an unexpected structure. Please retry your analysis.",
-          code: "AI_OUTPUT_VALIDATION_ERROR",
-        },
-        { status: 502 }
-      );
-    }
-
+export async function POST(req: Request) {
+  const headers = { "Cache-Control": "no-store" };
+  if (active >= 4)
     return NextResponse.json(
       {
-        error:
-          "An error occurred while analyzing the evidence. Please check your network and retry.",
-        code: "ANALYSIS_FAILED",
+        code: "BUSY",
+        error: "All analysis slots are in use. Try again shortly.",
       },
-      { status: 500 }
+      { status: 429, headers },
     );
+  active++;
+  try {
+    return NextResponse.json(await analyze(req), { headers });
+  } catch (error) {
+    const failure =
+      error instanceof AnalysisError
+        ? error
+        : new AnalysisError(
+            500,
+            "ANALYSIS_FAILED",
+            "Analysis could not be completed.",
+          );
+    return NextResponse.json(
+      {
+        error: failure.message,
+        code: failure.code,
+        ...(failure.code === "GEMINI_NOT_CONFIGURED" && {
+          setupInstructions: {
+            step1: "Create a Gemini API key in Google AI Studio.",
+            step2:
+              "Set GEMINI_API_KEY in the server environment or .env.local.",
+            step3:
+              "Optionally set GEMINI_MODEL to a multimodal model available to this account.",
+            step4: "Restart the server.",
+          },
+        }),
+      },
+      { status: failure.status, headers },
+    );
+  } finally {
+    active--;
   }
 }

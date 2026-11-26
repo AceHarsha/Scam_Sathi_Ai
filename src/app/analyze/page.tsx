@@ -6,20 +6,24 @@ import AnalysisResult from "@/components/AnalysisResult";
 import SampleScenarios from "@/components/SampleScenarios";
 import { AnalysisResponse } from "@/types/analysis";
 import { useLanguage } from "@/components/LanguageContext";
-import { Shield, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 
 export default function AnalyzePage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
+  const [formVersion, setFormVersion] = useState(0);
   const [seedText, setSeedText] = useState("");
   const [seedContext, setSeedContext] = useState("");
   const [analysisResult, setAnalysisResult] = useState<AnalysisResponse | null>(null);
   const [originalText, setOriginalText] = useState<string | undefined>();
   const [moneySentFlag, setMoneySentFlag] = useState(false);
 
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (analysisResult) heading.current?.focus(); }, [analysisResult]);
+
   // Check for seeded scenario passed from home page or elsewhere
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    try {
       const savedText = sessionStorage.getItem("scamsathi_seed_text");
       const savedContext = sessionStorage.getItem("scamsathi_seed_context");
       if (savedText) {
@@ -30,10 +34,11 @@ export default function AnalyzePage() {
         setSeedContext(savedContext);
         sessionStorage.removeItem("scamsathi_seed_context");
       }
-    }
+    } catch { /* The form also works with session storage disabled. */ }
   }, []);
 
   const handleSelectScenario = (text: string, context: string) => {
+    setFormVersion(version => version + 1);
     setSeedText(text);
     setSeedContext(context);
     setAnalysisResult(null); // Return to form view
@@ -61,17 +66,17 @@ export default function AnalyzePage() {
   return (
     <div className="max-w-4xl mx-auto space-y-10">
       {/* Page Title */}
-      <div className="text-center space-y-2">
+      <div className="no-print text-center space-y-2">
         <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-accent-blue/10 border border-accent-blue/30 text-accent-cyan text-xs font-semibold">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>Multimodal Gemini Safety Workspace</span>
+          <span>{language === "hi" ? "संदेश और स्क्रीनशॉट की जाँच" : "Message and screenshot analysis"}</span>
         </div>
-        <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight">
+        <h1 ref={heading} tabIndex={-1} className="text-2xl sm:text-4xl font-black text-white tracking-tight">
           {analysisResult ? t.results.title : t.form.title}
         </h1>
         <p className="text-xs sm:text-sm text-slate-300 max-w-xl mx-auto">
           {analysisResult
-            ? "Inspect evidence-grounded red flags and copy your user-reviewed incident report draft."
+            ? language === "hi" ? "संकेतों की समीक्षा करें और रिपोर्ट संपादित करें।" : "Inspect evidence-grounded red flags and copy your user-reviewed incident report draft."
             : t.form.subtitle}
         </p>
       </div>
@@ -80,6 +85,7 @@ export default function AnalyzePage() {
       {!analysisResult ? (
         <div className="space-y-10">
           <AnalysisForm
+            key={formVersion}
             initialText={seedText}
             initialContext={seedContext}
             onAnalysisComplete={handleAnalysisComplete}

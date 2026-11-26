@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { isGeminiConfigured, getGeminiModel } from "@/lib/gemini";
 
+import { MAX_FILE_BYTES, MAX_TEXT_CHARS, IMAGE_TYPES } from "@/lib/limits";
+import { OFFICIAL_RESOURCES } from "@/lib/safety-engine";
+
 export const dynamic = "force-dynamic";
 
 export async function GET() {
@@ -14,13 +17,13 @@ export async function GET() {
     geminiConfigured: configured,
     model,
     limits: {
-      maxFileSizeMB: 4,
-      maxTextChars: 10000,
-      supportedMimeTypes: ["image/png", "image/jpeg", "image/webp"],
+      maxFileSizeMB: MAX_FILE_BYTES / (1024 * 1024),
+      maxTextChars: MAX_TEXT_CHARS,
+      supportedMimeTypes: IMAGE_TYPES,
     },
     officialResources: {
-      financialFraudHelpline: "1930",
-      cybercrimePortal: "https://cybercrime.gov.in",
+      financialFraudHelpline: OFFICIAL_RESOURCES.national_helpline,
+      cybercrimePortal: OFFICIAL_RESOURCES.cybercrime_portal,
     },
   });
 }

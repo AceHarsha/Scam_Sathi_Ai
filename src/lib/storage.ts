@@ -1,4 +1,4 @@
-import { StoredAnalysisItem } from "@/types/analysis";
+import type { StoredAnalysisItem } from "@/types/analysis";
 
 const STORAGE_KEY = "scamsathi_local_history_v1";
 
@@ -11,9 +11,17 @@ export function getLocalHistory(): StoredAnalysisItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error("Failed to read local history:", err);
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is StoredAnalysisItem =>
+      item && typeof item === "object" &&
+      ["id", "createdAt", "case_type", "headline", "summary"].every(key => typeof item[key] === "string") &&
+      ["en", "hi"].includes(item.user_language) &&
+      ["HIGH_CONCERN", "NEEDS_REVIEW", "INSUFFICIENT_EVIDENCE"].includes(item.concern) &&
+      Number.isFinite(Date.parse(item.createdAt)) && typeof item.moneySent === "boolean" &&
+      Number.isInteger(item.signalsCount)
+    ).slice(0, 20);
+  } catch {
     return [];
   }
 }
@@ -26,8 +34,7 @@ export function saveToLocalHistory(item: StoredAnalysisItem): boolean {
     const updated = [item, ...history.filter((h) => h.id !== item.id)].slice(0, 20);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     return true;
-  } catch (err) {
-    console.error("Failed to save to local history:", err);
+  } catch {
     return false;
   }
 }
@@ -39,8 +46,7 @@ export function deleteLocalHistoryItem(id: string): boolean {
     const updated = history.filter((h) => h.id !== id);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     return true;
-  } catch (err) {
-    console.error("Failed to delete local history item:", err);
+  } catch {
     return false;
   }
 }
@@ -50,8 +56,7 @@ export function clearAllLocalHistory(): boolean {
   try {
     localStorage.removeItem(STORAGE_KEY);
     return true;
-  } catch (err) {
-    console.error("Failed to clear local history:", err);
+  } catch {
     return false;
   }
 }

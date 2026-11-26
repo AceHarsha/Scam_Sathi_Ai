@@ -20,17 +20,21 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     // Check localStorage or browser language on mount
-    const saved = localStorage.getItem("scamsathi_lang") as Language;
-    if (saved && (saved === "en" || saved === "hi")) {
-      setLanguageState(saved);
-    }
+    try {
+      const saved = localStorage.getItem("scamsathi_lang") as Language;
+      if (saved === "en" || saved === "hi") {
+        setLanguageState(saved);
+      }
+    } catch { /* Storage can be disabled. Keep the session language. */ }
   }, []);
+
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
     try {
       localStorage.setItem("scamsathi_lang", lang);
-    } catch {}
+    } catch { /* In-memory selection still works. */ }
   };
 
   return (
