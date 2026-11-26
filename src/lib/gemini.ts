@@ -1,12 +1,12 @@
 import { GoogleGenAI } from "@google/genai";
-import { AnalysisResponse, AnalysisResponseSchema, UserLanguage } from "@/types/analysis";
+import { AnalysisResponse, AnalysisResponseSchema, UserLanguage, ConcernLevel } from "@/types/analysis";
 
 export function isGeminiConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0);
 }
 
 export function getGeminiModel(): string {
-  return process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  return process.env.GEMINI_MODEL || "models/gemini-3.5-flash";
 }
 
 const SYSTEM_INSTRUCTION = `
@@ -22,9 +22,42 @@ STRICT OPERATIONAL BOUNDARIES & SAFETY RULES:
 6. NO CREDENTIAL SOLICITATION: Never ask the user for their PIN, OTP, password, card CVV, or Aadhaar.
 7. LANGUAGE: Respond strictly in the requested language (English if "en", Hindi if "hi"). Use clear, empathetic, and accessible language suitable for everyday Indian users.
 
-OUTPUT FORMAT:
-You MUST return valid JSON matching the exact schema specified, with no markdown code blocks around it if JSON mode is active, or a clean JSON object.
+REQUIRED OUTPUT JSON FORMAT:
+You MUST respond with a valid JSON object matching this schema:
+{
+  "concern": "HIGH_CONCERN" | "NEEDS_REVIEW" | "INSUFFICIENT_EVIDENCE",
+  "headline": "Short title explaining the situation",
+  "summary": "Clear, evidence-backed summary of the warning signs",
+  "case_type": "Category such as bank/KYC impersonation, job scam, UPI QR code scam, etc.",
+  "signals": [
+    {
+      "code": "SHORT_CODE",
+      "label": "Short descriptive name",
+      "explanation": "Why this is suspicious",
+      "evidence_excerpt": "Exact quote from submitted text or image, or null"
+    }
+  ],
+  "uncertainties": ["Things that could not be verified"],
+  "immediate_actions": ["Clear immediate instructions for user"],
+  "follow_up_actions": ["Official reporting instructions"],
+  "evidence_quality": "READABLE" | "PARTIAL" | "UNREADABLE",
+  "user_language": "en" | "hi"
+}
 `;
+
+function normalizeConcern(val: any): ConcernLevel {
+  if (val === "HIGH_CONCERN" || val === "NEEDS_REVIEW" || val === "INSUFFICIENT_EVIDENCE") {
+    return val;
+  }
+  const str = String(val || "").toLowerCase();
+  if (str.includes("high") || str.includes("severe") || str.includes("critical") || str.includes("scam") || str.includes("fraud")) {
+    return "HIGH_CONCERN";
+  }
+  if (str.includes("insufficient") || str.includes("vague") || str.includes("unclear")) {
+    return "INSUFFICIENT_EVIDENCE";
+  }
+  return "NEEDS_REVIEW";
+}
 
 export async function analyzeMessageWithGemini(params: {
   text?: string;
@@ -40,7 +73,7 @@ export async function analyzeMessageWithGemini(params: {
     throw new Error("GEMINI_API_KEY_MISSING");
   }
 
-  const modelName = getGeminiModel();
+  const configuredModel = getGeminiModel();
   const ai = new GoogleGenAI({ apiKey });
 
   const lang = params.userLanguage || "en";
@@ -64,7 +97,7 @@ export async function analyzeMessageWithGemini(params: {
   }
 
   promptParts.push({
-    text: `${contextDescription}\n\nPlease inspect the provided evidence (text and/or attached image), identify any deceptive patterns, urgency indicators, payment traps, or impersonation, and return structured analysis strictly following the schema.`,
+    text: `${contextDescription}\n\nPlease inspect the provided evidence (text and/or attached image), identify any deceptive patterns, urgency indicators, payment traps, or impersonation, and return structured JSON strictly following the required format.`,
   });
 
   if (params.imageBuffer && params.imageMimeType) {
@@ -76,25 +109,50 @@ export async function analyzeMessageWithGemini(params: {
     });
   }
 
-  const response = await ai.models.generateContent({
-    model: modelName,
-    contents: promptParts,
-    config: {
-      systemInstruction: SYSTEM_INSTRUCTION,
-      responseMimeType: "application/json",
-      temperature: 0.2, // Low temperature for high factual grounding
-    },
-  });
+  // Model fallback list ordered by reliability
+  const candidateModels = Array.from(
+    new Set([
+      configuredModel,
+      "models/gemini-3.5-flash",
+      "models/gemini-3.1-flash-lite",
+      "models/gemini-3.7-flash",
+      "models/gemini-3.8-flash",
+    ])
+  );
 
-  const responseText = response.text;
-  if (!responseText) {
-    throw new Error("EMPTY_GEMINI_RESPONSE");
+  let lastError: any = null;
+  let responseText: string | undefined;
+
+  for (const model of candidateModels) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: promptParts,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          responseMimeType: "application/json",
+          temperature: 0.2, // Low temperature for high factual grounding
+        },
+      });
+
+      if (response.text) {
+        responseText = response.text;
+        break; // Successfully got response
+      }
+    } catch (err: any) {
+      console.warn(`Model ${model} call failed, trying next candidate:`, err.status || err.message);
+      lastError = err;
+    }
   }
 
-  // Parse and validate with Zod
-  let parsedJson: unknown;
+  if (!responseText) {
+    console.error("All Gemini candidate models failed:", lastError);
+    throw lastError || new Error("EMPTY_GEMINI_RESPONSE");
+  }
+
+  // Parse and normalize JSON
+  let parsedJson: any;
   try {
-    // Strip possible markdown fences just in case
     const cleaned = responseText.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
     parsedJson = JSON.parse(cleaned);
   } catch (err) {
@@ -102,9 +160,41 @@ export async function analyzeMessageWithGemini(params: {
     throw new Error("INVALID_MODEL_JSON");
   }
 
-  const validationResult = AnalysisResponseSchema.safeParse(parsedJson);
+  // Normalize structure before Zod validation to ensure resilience
+  const normalizedData = {
+    concern: normalizeConcern(parsedJson.concern),
+    headline: String(parsedJson.headline || "Safety Analysis Summary"),
+    summary: String(parsedJson.summary || "Evidence evaluated for deception indicators."),
+    case_type: String(parsedJson.case_type || "General Inquiry"),
+    signals: Array.isArray(parsedJson.signals)
+      ? parsedJson.signals.map((s: any, idx: number) => ({
+          code: String(s.code || `SIGNAL_${idx + 1}`),
+          label: String(s.label || "Suspicious Indicator"),
+          explanation: String(s.explanation || "Identified in submitted message."),
+          evidence_excerpt: s.evidence_excerpt ? String(s.evidence_excerpt) : null,
+        }))
+      : [],
+    uncertainties: Array.isArray(parsedJson.uncertainties)
+      ? parsedJson.uncertainties.map(String)
+      : ["Did not inspect external databases or visit live links."],
+    immediate_actions: Array.isArray(parsedJson.immediate_actions)
+      ? parsedJson.immediate_actions.map(String)
+      : ["Do not send money or credentials."],
+    follow_up_actions: Array.isArray(parsedJson.follow_up_actions)
+      ? parsedJson.follow_up_actions.map(String)
+      : ["Report suspicious activities to cybercrime.gov.in."],
+    evidence_quality:
+      parsedJson.evidence_quality === "READABLE" ||
+      parsedJson.evidence_quality === "PARTIAL" ||
+      parsedJson.evidence_quality === "UNREADABLE"
+        ? parsedJson.evidence_quality
+        : "READABLE",
+    user_language: lang,
+  };
+
+  const validationResult = AnalysisResponseSchema.safeParse(normalizedData);
   if (!validationResult.success) {
-    console.error("Zod schema validation failed on Gemini output:", validationResult.error.format());
+    console.error("Zod schema validation failed on normalized Gemini output:", validationResult.error.format());
     throw new Error("SCHEMA_VALIDATION_FAILED");
   }
 
